@@ -10,6 +10,8 @@ const app = express();
 const port = Number(process.env.API_PORT || 3001);
 const mongoUri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/pulseworks";
 const jwtSecret = process.env.JWT_SECRET;
+const geminiApiKey = process.env["GEMINI-API-KEY"];
+const geminiModel = process.env["GEMINI-MODEL"];
 
 if (!jwtSecret || jwtSecret.length < 32) {
   throw new Error("JWT_SECRET must be set to a secret of at least 32 characters.");
@@ -266,6 +268,76 @@ app.post("/api/auth/login", async (req, res, next) => {
       token: createToken(user.id),
       user: { fullName: user.fullName, email: user.email, profilePhotoUrl: user.profilePhotoUrl },
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/ai/task-draft", authenticate, async (req, res, next) => {
+  const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim() : "";
+  if (!prompt || prompt.length > 1000) {
+    return res.status(400).json({ message: "Describe your task idea in 1 to 1000 characters." });
+  }
+  if (!geminiApiKey || !geminiModel) {
+    return res.status(503).json({ message: "Gemini is not configured. Add its API key and model to the server .env file." });
+  }
+
+  try {
+    const modelName = geminiModel.replace(/^models\//, "");
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": geminiApiKey,
+        },
+        body: JSON.stringify({
+          contents: [{
+            parts: [{
+              text: `Create one clear, achievable task based on this idea. Return only a JSON object with string fields "title" and "description". The title must be at most 160 characters and the description at most 2000 characters.\n\nIdea: ${prompt}`,
+            }],
+          }],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
+      },
+    );
+
+    if (!response.ok) {
+      console.error(`Gemini task draft request failed with HTTP ${response.status}.`);
+      if (response.status === 403) {
+        return res.status(502).json({
+          message: "Gemini access is blocked for this Google project. Enable Gemini API billing or use an API key from a project with billing enabled.",
+        });
+      }
+      return res.status(502).json({ message: "Gemini could not draft a task. Please try again." });
+    }
+
+    const result = await response.json();
+    const text = result.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text ?? "")
+      .join("")
+      .trim();
+    let draft;
+    try {
+      draft = JSON.parse(text);
+    } catch {
+      return res.status(502).json({ message: "Gemini returned an invalid task draft. Please try again." });
+    }
+    if (
+      !draft ||
+      typeof draft !== "object" ||
+      Array.isArray(draft) ||
+      typeof draft.title !== "string" ||
+      !draft.title.trim() ||
+      draft.title.trim().length > 160 ||
+      typeof draft.description !== "string" ||
+      draft.description.length > 2000
+    ) {
+      return res.status(502).json({ message: "Gemini returned an invalid task draft. Please try again." });
+    }
+
+    return res.json({ title: draft.title.trim(), description: draft.description.trim() });
   } catch (error) {
     return next(error);
   }

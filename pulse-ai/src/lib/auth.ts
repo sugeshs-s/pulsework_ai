@@ -118,6 +118,16 @@ export async function createTask(task: {
   return request<{ task: { id: string } }>("/api/tasks", formData, token);
 }
 
+export async function generateTaskDraft(prompt: string) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Please log in to generate a task draft.");
+  return request<{ title: string; description: string }>(
+    "/api/ai/task-draft",
+    { prompt },
+    token,
+  );
+}
+
 export async function getTasks() {
   const token = localStorage.getItem(TOKEN_KEY);
   if (!token) throw new Error("Please log in to view your tasks.");

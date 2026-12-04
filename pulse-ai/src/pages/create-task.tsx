@@ -6,14 +6,33 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { createTask, getSession } from "../lib/auth";
+import { createTask, generateTaskDraft, getSession } from "../lib/auth";
 
 export function CreateTaskPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiMessage, setAiMessage] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const session = getSession();
   const navigate = useNavigate();
+
+  async function handleGenerateDraft() {
+    setAiBusy(true);
+    setAiMessage("");
+    try {
+      const draft = await generateTaskDraft(aiPrompt);
+      setTitle(draft.title);
+      setDescription(draft.description);
+    } catch (error) {
+      setAiMessage(error instanceof Error ? error.message : "Could not generate a task draft. Please try again.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,7 +128,14 @@ export function CreateTaskPage() {
                 >
                   <div className="space-y-2">
                     <Label htmlFor="task-title">Task title</Label>
-                    <Input id="task-title" name="title" placeholder="e.g. Take a short walk after lunch" required />
+                    <Input
+                      id="task-title"
+                      name="title"
+                      placeholder="e.g. Take a short walk after lunch"
+                      value={title}
+                      onChange={(event) => setTitle(event.currentTarget.value)}
+                      required
+                    />
                   </div>
 
                   <div className="space-y-2">
@@ -119,8 +145,41 @@ export function CreateTaskPage() {
                       name="description"
                       rows={4}
                       placeholder="Add a few details to help you get started..."
+                      value={description}
+                      onChange={(event) => setDescription(event.currentTarget.value)}
                       className="flex w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
                     />
+                  </div>
+
+                  <div className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/60 p-4">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <Sparkles size={16} className="text-teal-700" aria-hidden="true" />
+                      Draft with Gemini
+                    </div>
+                    <Label htmlFor="task-idea" className="sr-only">Describe what you want to do</Label>
+                    <textarea
+                      id="task-idea"
+                      value={aiPrompt}
+                      onChange={(event) => setAiPrompt(event.currentTarget.value)}
+                      maxLength={1000}
+                      rows={2}
+                      placeholder="Describe what you want to do, e.g. build a daily reading habit..."
+                      className="flex w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
+                    />
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs text-slate-500">Gemini will suggest a title and description for you to edit.</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={aiBusy || !aiPrompt.trim()}
+                        onClick={handleGenerateDraft}
+                      >
+                        <Sparkles size={14} aria-hidden="true" />
+                        {aiBusy ? "Drafting..." : "Generate draft"}
+                      </Button>
+                    </div>
+                    {aiMessage && <p role="alert" className="text-sm text-amber-700">{aiMessage}</p>}
                   </div>
 
                   <div className="grid gap-5 sm:grid-cols-2">
