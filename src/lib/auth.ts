@@ -1,7 +1,10 @@
+export type UserRole = "user" | "admin";
+
 export type LocalSession = {
   email: string;
   fullName: string;
   profilePhotoUrl?: string | null;
+  role: UserRole;
 };
 
 export type UserTask = {
@@ -11,7 +14,22 @@ export type UserTask = {
   dueDate: string | null;
   priority: "low" | "normal" | "high";
   category: "wellbeing" | "work" | "personal" | "other";
+  images: { url: string }[];
   createdAt: string;
+  assignee?: { id: string; fullName: string };
+  owner?: { fullName: string; email: string };
+};
+
+export type AssignableUser = {
+  id: string;
+  fullName: string;
+};
+
+export type EmployeeProfile = {
+  id: string;
+  fullName: string;
+  email: string;
+  profilePhotoUrl?: string | null;
 };
 
 const SESSION_KEY = "pulseworks.session";
@@ -26,7 +44,7 @@ async function request<T>(
   path: string,
   body?: unknown,
   token?: string,
-  method: "GET" | "POST" = "POST",
+  method: "GET" | "POST" | "PATCH" = "POST",
 ): Promise<T> {
   const hasBody = body !== undefined;
   const isFormData = hasBody && body instanceof FormData;
@@ -97,18 +115,95 @@ export async function createTask(task: {
   title: string;
   description: string;
   dueDate?: string;
+  assignedTo?: string;
   priority: string;
   category: string;
+  images?: File[];
 }) {
   const token = localStorage.getItem(TOKEN_KEY);
   if (!token) throw new Error("Please log in to create a task.");
-  return request<{ task: { id: string } }>("/api/tasks", task, token);
+
+  const formData = new FormData();
+  formData.append("title", task.title);
+  formData.append("description", task.description);
+  if (task.dueDate) formData.append("dueDate", task.dueDate);
+  if (task.assignedTo) formData.append("assignedTo", task.assignedTo);
+  formData.append("priority", task.priority);
+  formData.append("category", task.category);
+  for (const image of task.images ?? []) {
+    formData.append("images", image);
+  }
+
+  return request<{ task: { id: string } }>("/api/tasks", formData, token);
+}
+
+export async function generateTaskDraft(prompt: string) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Please log in to generate a task draft.");
+  return request<{ title: string; description: string }>(
+    "/api/ai/task-draft",
+    { prompt },
+    token,
+  );
+}
+
+export async function updateTask(
+  id: string,
+  updates: {
+    title: string;
+    description: string;
+    dueDate: string | null;
+    assignedTo: string | null;
+    priority: UserTask["priority"];
+    category: UserTask["category"];
+  },
+) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Please log in to update a task.");
+  return request<{ task: UserTask }>(
+    `/api/tasks/${encodeURIComponent(id)}`,
+    updates,
+    token,
+    "PATCH",
+  );
 }
 
 export async function getTasks() {
   const token = localStorage.getItem(TOKEN_KEY);
   if (!token) throw new Error("Please log in to view your tasks.");
   return request<{ tasks: UserTask[] }>("/api/tasks", undefined, token, "GET");
+}
+
+export async function getAssignableUsers() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Please log in to view employees.");
+  return request<{ users: AssignableUser[] }>("/api/assignable-users", undefined, token, "GET");
+}
+
+export async function getAdminTasks() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Please log in to view tasks.");
+  return request<{ tasks: UserTask[] }>("/api/admin/tasks", undefined, token, "GET");
+}
+
+export async function getAdminUsers() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Please log in to manage employees.");
+  return request<{ users: EmployeeProfile[] }>("/api/admin/users", undefined, token, "GET");
+}
+
+export async function updateAdminUser(
+  id: string,
+  updates: { fullName: string; email: string },
+) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Please log in to manage employees.");
+  return request<{ user: EmployeeProfile }>(
+    `/api/admin/users/${encodeURIComponent(id)}`,
+    updates,
+    token,
+    "PATCH",
+  );
 }
 
 export function signOut() {
@@ -122,8 +217,14 @@ export function getSession(): LocalSession | null {
   if (!value) return null;
 
   try {
-    const session = JSON.parse(value) as LocalSession;
-    return session.email && session.fullName ? session : null;
+    const session = JSON.parse(value) as Partial<LocalSession>;
+    if (typeof session.email !== "string" || typeof session.fullName !== "string") return null;
+    return {
+      ...session,
+      email: session.email,
+      fullName: session.fullName,
+      role: session.role === "admin" ? "admin" : "user",
+    };
   } catch {
     return null;
   }

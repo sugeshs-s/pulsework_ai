@@ -1,22 +1,76 @@
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ClipboardList, Flag, Sparkles } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Brand } from "../components/brand";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { createTask, getSession } from "../lib/auth";
+import { createTask, generateTaskDraft, getAssignableUsers, getSession, type AssignableUser } from "../lib/auth";
 
 export function CreateTaskPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiMessage, setAiMessage] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [assignedTo, setAssignedTo] = useState("");
+  const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
+  const [assigneeError, setAssigneeError] = useState("");
+  const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const session = getSession();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    getAssignableUsers()
+      .then(({ users }) => {
+        if (active) setAssignableUsers(users);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setAssigneeError(error instanceof Error ? error.message : "Could not load employees.");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleGenerateDraft() {
+    setAiBusy(true);
+    setAiMessage("");
+    try {
+      const draft = await generateTaskDraft(aiPrompt);
+      setTitle(draft.title);
+      setDescription(draft.description);
+    } catch (error) {
+      setAiMessage(error instanceof Error ? error.message : "Could not generate a task draft. Please try again.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    const supportedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (selectedImages.length > 5) {
+      setMessage("Choose up to 5 images.");
+      return;
+    }
+    if (selectedImages.some((image) => !supportedTypes.includes(image.type))) {
+      setMessage("Choose JPEG, PNG, or WEBP images.");
+      return;
+    }
+    if (selectedImages.some((image) => image.size > 5 * 1024 * 1024)) {
+      setMessage("Each image must be 5 MB or smaller.");
+      return;
+    }
+
     setBusy(true);
     setMessage("");
 
@@ -25,8 +79,10 @@ export function CreateTaskPage() {
         title: String(formData.get("title") ?? ""),
         description: String(formData.get("description") ?? ""),
         dueDate: String(formData.get("dueDate") ?? "") || undefined,
+        assignedTo: String(formData.get("assignedTo") ?? "") || undefined,
         priority: String(formData.get("priority") ?? "normal"),
         category: String(formData.get("category") ?? "wellbeing"),
+        images: selectedImages,
       });
       navigate("/dashboard");
     } catch (error) {
@@ -83,10 +139,25 @@ export function CreateTaskPage() {
                 <CardDescription>Add a title and choose when you’d like to work on it.</CardDescription>
               </CardHeader>
               <CardContent className="px-6 py-6 sm:px-8 sm:py-8">
-                <form className="space-y-5" onSubmit={handleSubmit}>
+                <form
+                  className="space-y-5"
+                  onSubmit={handleSubmit}
+                  onReset={() => {
+                    setMessage("");
+                    setSelectedImages([]);
+                    setAssignedTo("");
+                  }}
+                >
                   <div className="space-y-2">
                     <Label htmlFor="task-title">Task title</Label>
-                    <Input id="task-title" name="title" placeholder="e.g. Take a short walk after lunch" required />
+                    <Input
+                      id="task-title"
+                      name="title"
+                      placeholder="e.g. Take a short walk after lunch"
+                      value={title}
+                      onChange={(event) => setTitle(event.currentTarget.value)}
+                      required
+                    />
                   </div>
 
                   <div className="space-y-2">
@@ -96,8 +167,41 @@ export function CreateTaskPage() {
                       name="description"
                       rows={4}
                       placeholder="Add a few details to help you get started..."
+                      value={description}
+                      onChange={(event) => setDescription(event.currentTarget.value)}
                       className="flex w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
                     />
+                  </div>
+
+                  <div className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/60 p-4">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <Sparkles size={16} className="text-teal-700" aria-hidden="true" />
+                      Draft with Gemini
+                    </div>
+                    <Label htmlFor="task-idea" className="sr-only">Describe what you want to do</Label>
+                    <textarea
+                      id="task-idea"
+                      value={aiPrompt}
+                      onChange={(event) => setAiPrompt(event.currentTarget.value)}
+                      maxLength={1000}
+                      rows={2}
+                      placeholder="Describe what you want to do, e.g. build a daily reading habit..."
+                      className="flex w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
+                    />
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs text-slate-500">Gemini will suggest a title and description for you to edit.</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={aiBusy || !aiPrompt.trim()}
+                        onClick={handleGenerateDraft}
+                      >
+                        <Sparkles size={14} aria-hidden="true" />
+                        {aiBusy ? "Drafting..." : "Generate draft"}
+                      </Button>
+                    </div>
+                    {aiMessage && <p role="alert" className="text-sm text-amber-700">{aiMessage}</p>}
                   </div>
 
                   <div className="grid gap-5 sm:grid-cols-2">
@@ -141,12 +245,63 @@ export function CreateTaskPage() {
                     </select>
                   </div>
 
+                  <div className="space-y-2">
+                    <Label htmlFor="task-assignee">Assign to employee <span className="font-normal text-slate-400">(optional)</span></Label>
+                    <select
+                      id="task-assignee"
+                      name="assignedTo"
+                      value={assignedTo}
+                      onChange={(event) => setAssignedTo(event.currentTarget.value)}
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 shadow-sm outline-none transition focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
+                    >
+                      <option value="">Unassigned</option>
+                      {assignableUsers.map((employee) => (
+                        <option key={employee.id} value={employee.id}>{employee.fullName}</option>
+                      ))}
+                    </select>
+                    {assigneeError ? (
+                      <p role="alert" className="text-xs text-amber-700">{assigneeError}</p>
+                    ) : (
+                      <p className="text-xs text-slate-500">Choose any employee, or leave this unassigned.</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="task-images">
+                      Images <span className="font-normal text-slate-400">(optional)</span>
+                    </Label>
+                    <Input
+                      id="task-images"
+                      name="images"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      onChange={(event) => {
+                        setSelectedImages(Array.from(event.currentTarget.files ?? []));
+                        setMessage("");
+                      }}
+                      className="h-auto cursor-pointer py-2.5 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-teal-800"
+                    />
+                    <p className="text-xs text-slate-500">
+                      Up to 5 JPEG, PNG, or WEBP images; each up to 5 MB.
+                    </p>
+                    {selectedImages.length > 0 && (
+                      <ul className="space-y-1 text-sm text-slate-600">
+                        {selectedImages.map((image) => (
+                          <li key={`${image.name}-${image.lastModified}`} className="truncate">
+                            {image.name}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
                   {message && (
                     <p role="status" className="text-sm leading-5 text-amber-700">{message}</p>
                   )}
 
                   <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
-                    <Button variant="outline" type="reset" onClick={() => setMessage("")}>Clear form</Button>
+                    <Button variant="outline" type="reset">Clear form</Button>
                     <Button type="submit" disabled={busy}>
                       {busy ? "Saving task..." : "Create task"} <ArrowRight size={16} aria-hidden="true" />
                     </Button>
