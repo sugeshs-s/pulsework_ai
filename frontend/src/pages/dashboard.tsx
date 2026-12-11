@@ -505,6 +505,7 @@ export function DashboardPage() {
           <Link className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-white" to="/dashboard">Dashboard</Link>
           <Link className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-white" to="/tasks">Create task</Link>
           <Link className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-white" to="/ai/planner">AI planner</Link>
+          <Link className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-white" to="/ai/documents">Document Q&amp;A</Link>
           {session?.role === "admin" && <>
             <Link className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-white" to="/admin/employees">Employees</Link>
             <Link className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-white" to="/admin/users">Users</Link>
@@ -554,6 +555,7 @@ export function DashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild><Link to="/ai/documents">Ask Docs (RAG)</Link></Button>
           <Button variant="outline" asChild><Link to="/ai/planner"><Plus size={16} aria-hidden="true" /> Plan a project</Link></Button>
           <Button asChild>
             <Link to="/tasks/new"><Plus size={17} aria-hidden="true" /> Create a task</Link>

@@ -6,6 +6,7 @@ import { CreateTaskPage } from "./pages/create-task";
 import { DashboardPage } from "./pages/dashboard";
 import { getCurrentUser, getSession } from "./lib/auth";
 import { ProjectPlannerPage } from "./pages/project-planner";
+import { DocumentQaPage } from "./pages/document-qa";
 import { AdminEmployeesPage, AdminNotificationsPage, AdminUsersPage } from "./pages/admin";
 import { RealtimeProvider, RealtimeStatusIndicator } from "./lib/realtime";
 
@@ -68,6 +69,7 @@ export default function App() {
         <Route path="/tasks/new" element={<ProtectedRoute><CreateTaskPage /></ProtectedRoute>} />
         <Route path="/tasks/:taskId/edit" element={<ProtectedRoute><CreateTaskPage /></ProtectedRoute>} />
         <Route path="/ai/planner" element={<ProtectedRoute><ProjectPlannerPage /></ProtectedRoute>} />
+        <Route path="/ai/documents" element={<ProtectedRoute><DocumentQaPage /></ProtectedRoute>} />
         <Route path="/admin/employees" element={<ProtectedRoute admin><AdminEmployeesPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute admin><AdminUsersPage /></ProtectedRoute>} />
         <Route path="/admin/notifications" element={<ProtectedRoute admin><AdminNotificationsPage /></ProtectedRoute>} />
