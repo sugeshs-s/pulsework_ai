@@ -1,6 +1,5 @@
-import assert from "node:assert/strict";
 import { once } from "node:events";
-import test from "node:test";
+import { expect, test } from "@jest/globals";
 import express from "express";
 
 if (!process.env.JWT_SECRET) {
@@ -37,8 +36,8 @@ test("auth attempt limit is disabled in development and retained in production",
   const developmentStatuses = await getLimiterStatuses(createAuthRateLimiter("development"), 12);
   const productionStatuses = await getLimiterStatuses(createAuthRateLimiter("production"), 11);
 
-  assert.deepEqual(developmentStatuses, Array(12).fill(200));
-  assert.deepEqual(productionStatuses, [...Array(10).fill(200), 429]);
+  expect(developmentStatuses).toEqual(Array(12).fill(200));
+  expect(productionStatuses).toEqual([...Array(10).fill(200), 429]);
 });
 
 test("dependency health endpoint is registered and reports readiness without secrets", async () => {
@@ -50,14 +49,14 @@ test("dependency health endpoint is registered and reports readiness without sec
     const body = await response.json();
     const requestId = response.headers.get("x-request-id");
 
-    assert.equal(response.status, 503);
-    assert.match(requestId, /^[0-9a-f-]{36}$/i);
-    assert.equal(body.dependencies.database, "disconnected");
-    assert.ok(["configured", "not configured"].includes(body.dependencies.cloudinary));
-    assert.ok(["configured", "not configured"].includes(body.dependencies.gemini));
-    assert.equal(JSON.stringify(body).includes(process.env.JWT_SECRET), false);
+    expect(response.status).toBe(503);
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(body.dependencies.database).toBe("disconnected");
+    expect(["configured", "not configured"]).toContain(body.dependencies.cloudinary);
+    expect(["configured", "not configured"]).toContain(body.dependencies.gemini);
+    expect(JSON.stringify(body).includes(process.env.JWT_SECRET)).toBe(false);
     const secondResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/health/dependencies`);
-    assert.notEqual(secondResponse.headers.get("x-request-id"), requestId);
+    expect(secondResponse.headers.get("x-request-id")).not.toBe(requestId);
   } finally {
     server.close();
     await once(server, "close");
@@ -73,7 +72,7 @@ test("the obsolete task-draft endpoint is not registered", async () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: "Write a task" }),
     });
-    assert.equal(response.status, 404);
+    expect(response.status).toBe(404);
   } finally {
     server.close();
     await once(server, "close");
@@ -127,9 +126,9 @@ test("admin email updates keep a linked employee email synchronized", async () =
       },
       body: JSON.stringify({ email: "new@example.test" }),
     });
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).user.email, "new@example.test");
-    assert.equal(linkedEmployee.email, "new@example.test");
+    expect(response.status).toBe(200);
+    expect((await response.json()).user.email).toBe("new@example.test");
+    expect(linkedEmployee.email).toBe("new@example.test");
   } finally {
     server.close();
     await once(server, "close");

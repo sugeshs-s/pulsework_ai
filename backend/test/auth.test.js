@@ -1,6 +1,5 @@
-import assert from "node:assert/strict";
 import { once } from "node:events";
-import test from "node:test";
+import { expect, test } from "@jest/globals";
 import bcrypt from "bcryptjs";
 import express from "express";
 import jwt from "jsonwebtoken";
@@ -223,19 +222,19 @@ test("login issues a valid token and /api/auth/me returns the authenticated user
   const harness = await createHarness();
   try {
     const { response, body } = await login(harness.baseUrl, "employee@example.test");
-    assert.equal(response.status, 200);
-    assert.equal(body.user.role, "user");
-    assert.equal(typeof body.token, "string");
-    assert.equal(typeof body.csrfToken, "string");
-    assert.ok(response.headers.getSetCookie().some((cookie) => cookie.includes("pulseworks_refresh=") && /httponly/i.test(cookie)));
-    assert.ok(response.headers.getSetCookie().some((cookie) => cookie.includes("pulseworks_csrf=") && !/httponly/i.test(cookie)));
+    expect(response.status).toBe(200);
+    expect(body.user.role).toBe("user");
+    expect(typeof body.token).toBe("string");
+    expect(typeof body.csrfToken).toBe("string");
+    expect(response.headers.getSetCookie().some((cookie) => cookie.includes("pulseworks_refresh=") && /httponly/i.test(cookie))).toBe(true);
+    expect(response.headers.getSetCookie().some((cookie) => cookie.includes("pulseworks_csrf=") && !/httponly/i.test(cookie))).toBe(true);
     const tokenPayload = jwt.decode(body.token);
-    assert.equal(tokenPayload.exp - tokenPayload.iat, 5 * 60);
+    expect(tokenPayload.exp - tokenPayload.iat).toBe(5 * 60);
 
     const profileResponse = await requestWithToken(harness.baseUrl, "/api/auth/me", body.token);
-    assert.equal(profileResponse.status, 200);
-    assert.equal((await profileResponse.json()).user.email, "employee@example.test");
-    assert.equal(harness.getRateLimiterCalls(), 1);
+    expect(profileResponse.status).toBe(200);
+    expect((await profileResponse.json()).user.email).toBe("employee@example.test");
+    expect(harness.getRateLimiterCalls()).toBe(1);
   } finally {
     await harness.close();
   }
@@ -254,7 +253,7 @@ test("refresh rotates its HttpOnly cookie and rejects missing CSRF or reused tok
       method: "POST",
       headers: { Cookie: `${originalRefresh}; ${originalCsrf}` },
     });
-    assert.equal(missingCsrf.status, 403);
+    expect(missingCsrf.status).toBe(403);
 
     const rotated = await fetch(`${harness.baseUrl}/api/auth/refresh`, {
       method: "POST",
@@ -263,14 +262,14 @@ test("refresh rotates its HttpOnly cookie and rejects missing CSRF or reused tok
         "X-CSRF-Token": csrfToken,
       },
     });
-    assert.equal(rotated.status, 200);
+    expect(rotated.status).toBe(200);
     const rotatedBody = await rotated.json();
-    assert.equal(typeof rotatedBody.token, "string");
-    assert.notEqual(rotatedBody.token, first.body.token);
+    expect(typeof rotatedBody.token).toBe("string");
+    expect(rotatedBody.token).not.toBe(first.body.token);
     const rotatedCookies = cookiePairs(rotated);
     const rotatedRefresh = rotatedCookies.find((cookie) => cookie.startsWith("pulseworks_refresh="));
     const rotatedCsrf = rotatedCookies.find((cookie) => cookie.startsWith("pulseworks_csrf="));
-    assert.notEqual(rotatedRefresh, originalRefresh);
+    expect(rotatedRefresh).not.toBe(originalRefresh);
 
     const reused = await fetch(`${harness.baseUrl}/api/auth/refresh`, {
       method: "POST",
@@ -279,9 +278,9 @@ test("refresh rotates its HttpOnly cookie and rejects missing CSRF or reused tok
         "X-CSRF-Token": rotatedBody.csrfToken,
       },
     });
-    assert.equal(reused.status, 401);
-    assert.ok([...harness.refreshTokens.values()].every((record) => record.revokedAt instanceof Date));
-    assert.equal(harness.getRateLimiterCalls(), 1);
+    expect(reused.status).toBe(401);
+    expect([...harness.refreshTokens.values()].every((record) => record.revokedAt instanceof Date)).toBe(true);
+    expect(harness.getRateLimiterCalls()).toBe(1);
   } finally {
     await harness.close();
   }
@@ -293,7 +292,7 @@ test("logout revokes only the current token and repeated logout is safe", async 
     const first = await login(harness.baseUrl, "employee@example.test");
     const second = await login(harness.baseUrl, "employee@example.test");
     const otherAccount = await login(harness.baseUrl, "employee2@example.test");
-    assert.notEqual(first.body.token, second.body.token);
+    expect(first.body.token).not.toBe(second.body.token);
 
     const logoutResponse = await fetch(`${harness.baseUrl}/api/auth/logout`, {
       method: "POST",
@@ -302,8 +301,8 @@ test("logout revokes only the current token and repeated logout is safe", async 
         Cookie: cookiePairs(first.response).join("; "),
       },
     });
-    assert.equal(logoutResponse.status, 200);
-    assert.equal((await logoutResponse.json()).message, "Logged out successfully.");
+    expect(logoutResponse.status).toBe(200);
+    expect((await logoutResponse.json()).message).toBe("Logged out successfully.");
 
     const repeatedLogoutResponse = await requestWithToken(
       harness.baseUrl,
@@ -311,31 +310,31 @@ test("logout revokes only the current token and repeated logout is safe", async 
       first.body.token,
       "POST",
     );
-    assert.equal(repeatedLogoutResponse.status, 200);
+    expect(repeatedLogoutResponse.status).toBe(200);
 
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/auth/me", first.body.token)).status, 401);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/tasks?scope=mine", first.body.token)).status, 401);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/tasks", first.body.token, "POST")).status, 401);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/admin/users", first.body.token)).status, 401);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/auth/me", second.body.token)).status, 200);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/auth/me", otherAccount.body.token)).status, 200);
+    expect((await requestWithToken(harness.baseUrl, "/api/auth/me", first.body.token)).status).toBe(401);
+    expect((await requestWithToken(harness.baseUrl, "/api/tasks?scope=mine", first.body.token)).status).toBe(401);
+    expect((await requestWithToken(harness.baseUrl, "/api/tasks", first.body.token, "POST")).status).toBe(401);
+    expect((await requestWithToken(harness.baseUrl, "/api/admin/users", first.body.token)).status).toBe(401);
+    expect((await requestWithToken(harness.baseUrl, "/api/auth/me", second.body.token)).status).toBe(200);
+    expect((await requestWithToken(harness.baseUrl, "/api/auth/me", otherAccount.body.token)).status).toBe(200);
     const firstFamilyId = [...harness.refreshTokens.values()].find((record) =>
       record.user === employeeId,
     ).familyId;
-    assert.ok([...harness.refreshTokens.values()]
+    expect([...harness.refreshTokens.values()]
       .filter((record) => record.familyId === firstFamilyId)
-      .every((record) => record.revokedAt instanceof Date));
+      .every((record) => record.revokedAt instanceof Date)).toBe(true);
 
     const loggedInAgain = await login(harness.baseUrl, "employee@example.test");
-    assert.equal(loggedInAgain.response.status, 200);
-    assert.notEqual(loggedInAgain.body.token, first.body.token);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/auth/me", loggedInAgain.body.token)).status, 200);
+    expect(loggedInAgain.response.status).toBe(200);
+    expect(loggedInAgain.body.token).not.toBe(first.body.token);
+    expect((await requestWithToken(harness.baseUrl, "/api/auth/me", loggedInAgain.body.token)).status).toBe(200);
 
     const [storedRecord] = harness.revokedTokens.values();
-    assert.equal(storedRecord.tokenHash.length, 64);
-    assert.notEqual(storedRecord.tokenHash, first.body.token);
-    assert.ok(storedRecord.expiresAt instanceof Date);
-    assert.equal(Object.hasOwn(storedRecord, "token"), false);
+    expect(storedRecord.tokenHash).toHaveLength(64);
+    expect(storedRecord.tokenHash).not.toBe(first.body.token);
+    expect(storedRecord.expiresAt instanceof Date).toBe(true);
+    expect(Object.hasOwn(storedRecord, "token")).toBe(false);
   } finally {
     await harness.close();
   }
@@ -350,8 +349,8 @@ test("disabling an account revokes all of its refresh sessions", async () => {
     await revokeUserRefreshTokens(harness.RefreshTokenStore, employeeId);
     const userSessions = [...harness.refreshTokens.values()].filter((record) => record.user === employeeId);
     const otherSessions = [...harness.refreshTokens.values()].filter((record) => record.user === otherUserId);
-    assert.ok(userSessions.every((record) => record.revokedAt instanceof Date));
-    assert.ok(otherSessions.every((record) => record.revokedAt === null));
+    expect(userSessions.every((record) => record.revokedAt instanceof Date)).toBe(true);
+    expect(otherSessions.every((record) => record.revokedAt === null)).toBe(true);
   } finally {
     await harness.close();
   }
@@ -361,7 +360,7 @@ test("invalid and expired tokens are rejected", async () => {
   const harness = await createHarness();
   try {
     const invalidResponse = await requestWithToken(harness.baseUrl, "/api/auth/me", "not-a-jwt");
-    assert.equal(invalidResponse.status, 401);
+    expect(invalidResponse.status).toBe(401);
 
     const expiredToken = jwt.sign(
       { sub: employeeId, jti: "expired-session" },
@@ -369,12 +368,12 @@ test("invalid and expired tokens are rejected", async () => {
       { algorithm: "HS256", expiresIn: -1 },
     );
     const expiredResponse = await requestWithToken(harness.baseUrl, "/api/auth/me", expiredToken);
-    assert.equal(expiredResponse.status, 401);
+    expect(expiredResponse.status).toBe(401);
 
     const malformedHeaderResponse = await fetch(`${harness.baseUrl}/api/auth/me`, {
       headers: { Authorization: "Bearer token extra" },
     });
-    assert.equal(malformedHeaderResponse.status, 401);
+    expect(malformedHeaderResponse.status).toBe(401);
   } finally {
     await harness.close();
   }
@@ -386,24 +385,22 @@ test("employee and admin authorization remains role protected", async () => {
     const employee = await login(harness.baseUrl, "employee@example.test");
     const admin = await login(harness.baseUrl, "admin@example.test");
 
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/tasks", employee.body.token)).status, 200);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/employees", employee.body.token)).status, 200);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/admin/users", employee.body.token)).status, 403);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/admin/users", admin.body.token)).status, 200);
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/employees", admin.body.token)).status, 200);
-    assert.equal((await fetch(`${harness.baseUrl}/api/employees`)).status, 401);
+    expect((await requestWithToken(harness.baseUrl, "/api/tasks", employee.body.token)).status).toBe(200);
+    expect((await requestWithToken(harness.baseUrl, "/api/employees", employee.body.token)).status).toBe(200);
+    expect((await requestWithToken(harness.baseUrl, "/api/admin/users", employee.body.token)).status).toBe(403);
+    expect((await requestWithToken(harness.baseUrl, "/api/admin/users", admin.body.token)).status).toBe(200);
+    expect((await requestWithToken(harness.baseUrl, "/api/employees", admin.body.token)).status).toBe(200);
+    expect((await fetch(`${harness.baseUrl}/api/employees`)).status).toBe(401);
 
-    assert.equal(
+    expect(
       (await requestWithToken(harness.baseUrl, "/api/auth/logout", admin.body.token, "POST")).status,
-      200,
-    );
-    assert.equal((await requestWithToken(harness.baseUrl, "/api/admin/users", admin.body.token)).status, 401);
+    ).toBe(200);
+    expect((await requestWithToken(harness.baseUrl, "/api/admin/users", admin.body.token)).status).toBe(401);
 
     const newAdminSession = await login(harness.baseUrl, "admin@example.test");
-    assert.equal(
+    expect(
       (await requestWithToken(harness.baseUrl, "/api/admin/users", newAdminSession.body.token)).status,
-      200,
-    );
+    ).toBe(200);
   } finally {
     await harness.close();
   }
@@ -416,8 +413,8 @@ test("revocation database failures fail closed for protected routes", async () =
     harness.setRevocationStoreUnavailable(true);
 
     const response = await requestWithToken(harness.baseUrl, "/api/tasks", body.token);
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { message: "Authentication storage is unavailable." });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ message: "Authentication storage is unavailable." });
   } finally {
     await harness.close();
   }
@@ -430,8 +427,8 @@ test("logout does not report success when the revocation write fails", async () 
     harness.setRevocationWriteUnavailable(true);
 
     const response = await requestWithToken(harness.baseUrl, "/api/auth/logout", body.token, "POST");
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { message: "Authentication storage is unavailable." });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ message: "Authentication storage is unavailable." });
   } finally {
     await harness.close();
   }
@@ -439,15 +436,15 @@ test("logout does not report success when the revocation write fails", async () 
 
 test("revoked-token model hashes are unique and expire automatically", () => {
   const indexes = RevokedToken.schema.indexes();
-  assert.ok(indexes.some(([fields, options]) => fields.tokenHash === 1 && options.unique === true));
-  assert.ok(indexes.some(([fields, options]) => fields.expiresAt === 1 && options.expireAfterSeconds === 0));
-  assert.ok(mongoose.modelNames().includes("RevokedToken"));
+  expect(indexes.some(([fields, options]) => fields.tokenHash === 1 && options.unique === true)).toBe(true);
+  expect(indexes.some(([fields, options]) => fields.expiresAt === 1 && options.expireAfterSeconds === 0)).toBe(true);
+  expect(mongoose.modelNames()).toContain("RevokedToken");
 });
 
 test("employee PATCH schema does not apply the creation status default", () => {
-  assert.deepEqual(employeeUpdateSchema.parse({ fullName: "Updated" }), { fullName: "Updated" });
-  assert.deepEqual(employeeUpdateSchema.parse({ status: "inactive" }), { status: "inactive" });
-  assert.ok(RefreshToken.schema.indexes().some(([fields, options]) =>
+  expect(employeeUpdateSchema.parse({ fullName: "Updated" })).toEqual({ fullName: "Updated" });
+  expect(employeeUpdateSchema.parse({ status: "inactive" })).toEqual({ status: "inactive" });
+  expect(RefreshToken.schema.indexes().some(([fields, options]) =>
     fields.expiresAt === 1 && options.expireAfterSeconds === 0,
-  ));
+  )).toBe(true);
 });

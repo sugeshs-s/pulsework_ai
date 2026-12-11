@@ -1,10 +1,9 @@
-import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import express from "express";
 import jwt from "jsonwebtoken";
 import { io as connectSocket } from "socket.io-client";
-import test from "node:test";
+import { expect, test } from "@jest/globals";
 import { createAiRouter } from "../routes/aiRouter.js";
 import { createEmployeeRouter } from "../routes/employeeRouter.js";
 import { createNotificationRouter } from "../routes/notificationRouter.js";
@@ -68,15 +67,15 @@ test("AI routes validate inputs and explicitly report missing provider configura
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "Short" }),
     });
-    assert.equal(invalid.status, 400);
+    expect(invalid.status).toBe(400);
 
     const unavailable = await fetch(`${server.url}/api/ai/project-plan`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ projectTitle: "Course project" }),
     });
-    assert.equal(unavailable.status, 503);
-    assert.match((await unavailable.json()).message, /Gemini is not configured/);
+    expect(unavailable.status).toBe(503);
+    expect((await unavailable.json()).message).toMatch(/Gemini is not configured/);
   } finally {
     await server.close();
   }
@@ -138,37 +137,37 @@ test("team creation is admin-only and membership changes are explicit", async ()
       headers: { "Content-Type": "application/json", "x-user-role": "user" },
       body: JSON.stringify({ name: "Project team" }),
     });
-    assert.equal(forbidden.status, 403);
+    expect(forbidden.status).toBe(403);
 
     const created = await fetch(`${server.url}/api/teams`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-user-role": "admin" },
       body: JSON.stringify({ name: "Project team" }),
     });
-    assert.equal(created.status, 201);
-    assert.deepEqual((await created.json()).team.members, [userId]);
+    expect(created.status).toBe(201);
+    expect((await created.json()).team.members).toEqual([userId]);
 
     const duplicate = await fetch(`${server.url}/api/teams`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-user-role": "admin" },
       body: JSON.stringify({ name: "Project team" }),
     });
-    assert.equal(duplicate.status, 409);
+    expect(duplicate.status).toBe(409);
 
     const invalidTeamId = await fetch(`${server.url}/api/teams/not-an-id/members`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", "x-user-role": "admin" },
       body: JSON.stringify({ userId: otherUserId, action: "add" }),
     });
-    assert.equal(invalidTeamId.status, 400);
+    expect(invalidTeamId.status).toBe(400);
 
     const added = await fetch(`${server.url}/api/teams/${teamId}/members`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", "x-user-role": "admin" },
       body: JSON.stringify({ userId: otherUserId, action: "add" }),
     });
-    assert.equal(added.status, 200);
-    assert.deepEqual((await added.json()).team.members, [userId, otherUserId]);
+    expect(added.status).toBe(200);
+    expect((await added.json()).team.members).toEqual([userId, otherUserId]);
   } finally {
     await server.close();
   }
@@ -256,18 +255,18 @@ test("a linked employee becomes assignable after joining the selected team", asy
 
   try {
     const before = await fetch(`${server.url}/api/assignable-users?teamId=${teamId}`, { headers });
-    assert.deepEqual((await before.json()).users, []);
+    expect((await before.json()).users).toEqual([]);
 
     const added = await fetch(`${server.url}/api/teams/${teamId}/members`, {
       method: "PATCH",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ userId: otherUserId, action: "add" }),
     });
-    assert.equal(added.status, 200);
+    expect(added.status).toBe(200);
 
     const after = await fetch(`${server.url}/api/assignable-users?teamId=${teamId}`, { headers });
-    assert.equal(after.status, 200);
-    assert.deepEqual((await after.json()).users, [{ id: otherUserId, fullName: "Arun" }]);
+    expect(after.status).toBe(200);
+    expect((await after.json()).users).toEqual([{ id: otherUserId, fullName: "Arun" }]);
   } finally {
     await server.close();
   }
@@ -362,206 +361,203 @@ test("notifications and uploaded files are scoped to their owner", async () => {
   try {
     const listed = await fetch(`${server.url}/api/notifications`);
     const notificationBody = await listed.json();
-    assert.equal(notificationBody.notifications.length, 1);
-    assert.equal(notificationBody.notifications[0].message, "Assigned a task");
+    expect(notificationBody.notifications).toHaveLength(1);
+    expect(notificationBody.notifications[0].message).toBe("Assigned a task");
 
     const forbiddenNotification = await fetch(`${server.url}/api/notifications`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-user-role": "user" },
       body: JSON.stringify({ userId: otherUserId, message: "Please review the update." }),
     });
-    assert.equal(forbiddenNotification.status, 403);
+    expect(forbiddenNotification.status).toBe(403);
 
     const sentNotification = await fetch(`${server.url}/api/notifications`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-user-role": "admin" },
       body: JSON.stringify({ userId: otherUserId, message: "Please review the update." }),
     });
-    assert.equal(sentNotification.status, 201);
-    assert.equal((await sentNotification.json()).notification.message, "Please review the update.");
+    expect(sentNotification.status).toBe(201);
+    expect((await sentNotification.json()).notification.message).toBe("Please review the update.");
 
     const form = new FormData();
     form.append("file", new Blob(["%PDF-1.7\nbody"], { type: "application/pdf" }), "brief.pdf");
     const created = await fetch(`${server.url}/api/uploads`, { method: "POST", body: form });
-    assert.equal(created.status, 201);
+    expect(created.status).toBe(201);
     const download = await fetch(`${server.url}/api/uploads/${uploadId}/download`);
-    assert.equal(download.status, 200);
-    assert.match(download.headers.get("content-disposition"), /brief\.pdf/);
+    expect(download.status).toBe(200);
+    expect(download.headers.get("content-disposition")).toMatch(/brief\.pdf/);
 
     const privateDownload = await fetch(`${server.url}/api/uploads/${uploadId}/download`, {
       headers: { "x-user-id": otherUserId },
     });
-
-    test("employee reads are team-scoped and non-admin responses expose only teammate names", async () => {
-      const records = [
-        { _id: "65a000000000000000000010", fullName: "Team One", email: "one@example.test", department: "R&D", designation: "Lead", status: "active", user: { _id: userId, fullName: "Team One", email: "one@example.test", isActive: true } },
-        { _id: "65a000000000000000000011", fullName: "Team Two", email: "two@example.test", department: "R&D", designation: "Engineer", status: "active", user: { _id: otherUserId, fullName: "Team Two", email: "two@example.test", isActive: true } },
-        { _id: "65a000000000000000000012", fullName: "Private", email: "private@example.test", department: "Finance", designation: "Analyst", status: "active", user: { _id: "65a000000000000000000099", fullName: "Private", email: "private@example.test", isActive: true } },
-      ];
-      class Team {
-        static find(filter) {
-          return {
-            distinct: async () => filter.members
-              ? [teamId]
-              : [userId, otherUserId],
-          };
-        }
-      }
-      class User {
-        static find(filter) {
-          return {
-            sort() { return this; },
-            select() { return this; },
-            lean: async () => records
-              .map((employee) => employee.user)
-              .filter((user) => filter._id.$in.some((memberId) => String(memberId) === String(user._id))),
-          };
-        }
-
-        static findById(id) {
-          return {
-            select() {
-              return {
-                lean: async () => records
-                  .map((employee) => employee.user)
-                  .find((user) => String(user._id) === String(id)) ?? null,
-              };
-            },
-          };
-        }
-      }
-      class Employee {
-        static find(filter) {
-          return {
-            sort() { return this; },
-            populate() { return this; },
-            lean: async () => records.filter((employee) => {
-              const users = filter.user?.$in ?? [];
-              const matchesUser = !filter.user || users.some((memberId) =>
-                String(memberId) === String(employee.user._id),
-              );
-              const matchesStatus = !filter.status || filter.status === employee.status ||
-                filter.status.$in?.includes(employee.status);
-              return matchesUser && matchesStatus;
-            }),
-          };
-        }
-
-        static findById(id) {
-          return {
-            populate() { return this; },
-            lean: async () => records.find((employee) => employee._id === id) ?? null,
-          };
-        }
-      }
-      const app = express();
-      app.use("/api", createEmployeeRouter({ User, Employee, Team, authenticate: fakeAuth }));
-      const server = await serve(app);
-      try {
-        const list = await fetch(`${server.url}/api/employees`);
-        const body = await list.json();
-        assert.deepEqual(body.employees, [
-          { id: userId, fullName: "Team One" },
-          { id: otherUserId, fullName: "Team Two" },
-        ]);
-
-        const detail = await fetch(`${server.url}/api/employees/${userId}`);
-        const detailBody = await detail.json();
-        assert.deepEqual(Object.keys(detailBody.employee).sort(), ["fullName", "id"]);
-        assert.equal(detailBody.employee.id, userId);
-
-        const privateDetail = await fetch(`${server.url}/api/employees/65a000000000000000000012`);
-        assert.equal(privateDetail.status, 404);
-
-        const adminList = await fetch(`${server.url}/api/employees`, {
-          headers: { "x-user-role": "admin" },
-        });
-        const adminBody = await adminList.json();
-        assert.equal(adminBody.employees.length, 2);
-        assert.equal(adminBody.employees[0].email, "one@example.test");
-      } finally {
-        await server.close();
-      }
-    });
-
-    test("task update notifications ignore unchanged status and alert new assignees and status recipients", () => {
-      const currentTask = { user: userId, assignedTo: otherUserId, status: "Pending" };
-      const task = { title: "Plan", status: "In Progress" };
-      assert.deepEqual(
-        getTaskUpdateNotifications({
-          actorId: userId,
-          currentTask,
-          task,
-          updates: { status: "Pending" },
-        }),
-        [],
-      );
-      assert.deepEqual(
-        getTaskUpdateNotifications({
-          actorId: userId,
-          currentTask,
-          task,
-          updates: { assignedTo: "65a000000000000000000008", status: "In Progress" },
-        }),
-        [
-          ["65a000000000000000000008", 'You were assigned "Plan".'],
-          ["65a000000000000000000008", '"Plan" is now in progress.'],
-        ],
-      );
-      assert.deepEqual(
-        getTaskUpdateNotifications({
-          actorId: "65a000000000000000000009",
-          currentTask,
-          task,
-          updates: { status: "In Progress" },
-        }),
-        [
-          [userId, '"Plan" is now in progress.'],
-          [otherUserId, '"Plan" is now in progress.'],
-        ],
-      );
-    });
-
-    test("task values use canonical priorities and the shared work category default", () => {
-      const task = new Task();
-      assert.equal(task.priority, "Medium");
-      assert.equal(task.category, "work");
-      assert.equal(taskSchema.safeParse({
-        title: "A valid title",
-        description: "A sufficiently long description",
-        priority: "low",
-      }).success, false);
-      assert.equal(taskSchema.safeParse({
-        title: "A valid title",
-        description: "A sufficiently long description",
-        priority: "High",
-        team: "not-an-object-id",
-      }).success, false);
-    });
-
-    test("task notification deletion is delivered to the notification owner", () => {
-      let emitted;
-      const io = {
-        to(room) {
-          assert.equal(room, `user:${userId}`);
-          return { emit: (event, payload) => { emitted = { event, payload }; } };
-        },
-      };
-      emitNotificationDeleted(io, { _id: notificationId, user: userId });
-      assert.deepEqual(emitted, {
-        event: "notification:deleted",
-        payload: { id: notificationId },
-      });
-    });
-    assert.equal(privateDownload.status, 404);
+    expect(privateDownload.status).toBe(404);
     const deletedByOtherUser = await fetch(`${server.url}/api/uploads/${uploadId}`, {
       method: "DELETE",
       headers: { "x-user-id": otherUserId },
     });
-    assert.equal(deletedByOtherUser.status, 404);
+    expect(deletedByOtherUser.status).toBe(404);
   } finally {
     await server.close();
   }
+});
+
+test("employee reads are team-scoped and non-admin responses expose only teammate names", async () => {
+  const records = [
+    { _id: "65a000000000000000000010", fullName: "Team One", email: "one@example.test", department: "R&D", designation: "Lead", status: "active", user: { _id: userId, fullName: "Team One", email: "one@example.test", isActive: true } },
+    { _id: "65a000000000000000000011", fullName: "Team Two", email: "two@example.test", department: "R&D", designation: "Engineer", status: "active", user: { _id: otherUserId, fullName: "Team Two", email: "two@example.test", isActive: true } },
+    { _id: "65a000000000000000000012", fullName: "Private", email: "private@example.test", department: "Finance", designation: "Analyst", status: "active", user: { _id: "65a000000000000000000099", fullName: "Private", email: "private@example.test", isActive: true } },
+  ];
+  class Team {
+    static find(filter) {
+      return {
+        distinct: async () => filter.members
+          ? [teamId]
+          : [userId, otherUserId],
+      };
+    }
+  }
+  class User {
+    static find(filter) {
+      return {
+        sort() { return this; },
+        select() { return this; },
+        lean: async () => records
+          .map((employee) => employee.user)
+          .filter((user) => filter._id.$in.some((memberId) => String(memberId) === String(user._id))),
+      };
+    }
+
+    static findById(id) {
+      return {
+        select() {
+          return {
+            lean: async () => records
+              .map((employee) => employee.user)
+              .find((user) => String(user._id) === String(id)) ?? null,
+          };
+        },
+      };
+    }
+  }
+  class Employee {
+    static find(filter) {
+      return {
+        sort() { return this; },
+        populate() { return this; },
+        lean: async () => records.filter((employee) => {
+          const users = filter.user?.$in ?? [];
+          const matchesUser = !filter.user || users.some((memberId) =>
+            String(memberId) === String(employee.user._id),
+          );
+          const matchesStatus = !filter.status || filter.status === employee.status ||
+            filter.status.$in?.includes(employee.status);
+          return matchesUser && matchesStatus;
+        }),
+      };
+    }
+
+    static findById(id) {
+      return {
+        populate() { return this; },
+        lean: async () => records.find((employee) => employee._id === id) ?? null,
+      };
+    }
+  }
+  const app = express();
+  app.use("/api", createEmployeeRouter({ User, Employee, Team, authenticate: fakeAuth }));
+  const server = await serve(app);
+  try {
+    const list = await fetch(`${server.url}/api/employees`);
+    const body = await list.json();
+    expect(body.employees).toEqual([
+      { id: userId, fullName: "Team One" },
+      { id: otherUserId, fullName: "Team Two" },
+    ]);
+
+    const detail = await fetch(`${server.url}/api/employees/${userId}`);
+    const detailBody = await detail.json();
+    expect(Object.keys(detailBody.employee).sort()).toEqual(["fullName", "id"]);
+    expect(detailBody.employee.id).toBe(userId);
+
+    const privateDetail = await fetch(`${server.url}/api/employees/65a000000000000000000012`);
+    expect(privateDetail.status).toBe(404);
+
+    const adminList = await fetch(`${server.url}/api/employees`, {
+      headers: { "x-user-role": "admin" },
+    });
+    const adminBody = await adminList.json();
+    expect(adminBody.employees).toHaveLength(2);
+    expect(adminBody.employees[0].email).toBe("one@example.test");
+  } finally {
+    await server.close();
+  }
+});
+
+test("task update notifications ignore unchanged status and alert new assignees and status recipients", () => {
+  const currentTask = { user: userId, assignedTo: otherUserId, status: "Pending" };
+  const task = { title: "Plan", status: "In Progress" };
+  expect(
+    getTaskUpdateNotifications({
+      actorId: userId,
+      currentTask,
+      task,
+      updates: { status: "Pending" },
+    }),
+  ).toEqual([]);
+  expect(
+    getTaskUpdateNotifications({
+      actorId: userId,
+      currentTask,
+      task,
+      updates: { assignedTo: "65a000000000000000000008", status: "In Progress" },
+    }),
+  ).toEqual([
+    ["65a000000000000000000008", 'You were assigned "Plan".'],
+    ["65a000000000000000000008", '"Plan" is now in progress.'],
+  ]);
+  expect(
+    getTaskUpdateNotifications({
+      actorId: "65a000000000000000000009",
+      currentTask,
+      task,
+      updates: { status: "In Progress" },
+    }),
+  ).toEqual([
+    [userId, '"Plan" is now in progress.'],
+    [otherUserId, '"Plan" is now in progress.'],
+  ]);
+});
+
+test("task values use canonical priorities and the shared work category default", () => {
+  const task = new Task();
+  expect(task.priority).toBe("Medium");
+  expect(task.category).toBe("work");
+  expect(taskSchema.safeParse({
+    title: "A valid title",
+    description: "A sufficiently long description",
+    priority: "low",
+  }).success).toBe(false);
+  expect(taskSchema.safeParse({
+    title: "A valid title",
+    description: "A sufficiently long description",
+    priority: "High",
+    team: "not-an-object-id",
+  }).success).toBe(false);
+});
+
+test("task notification deletion is delivered to the notification owner", () => {
+  let emitted;
+  const io = {
+    to(room) {
+      expect(room).toBe(`user:${userId}`);
+      return { emit: (event, payload) => { emitted = { event, payload }; } };
+    },
+  };
+  emitNotificationDeleted(io, { _id: notificationId, user: userId });
+  expect(emitted).toEqual({
+    event: "notification:deleted",
+    payload: { id: notificationId },
+  });
 });
 
 test("new account signups create a notification for each active administrator", async () => {
@@ -569,10 +565,10 @@ test("new account signups create a notification for each active administrator", 
   const createdNotifications = [];
   class User {
     static find(filter) {
-      assert.deepEqual(filter, { role: "admin", isActive: { $ne: false } });
+      expect(filter).toEqual({ role: "admin", isActive: { $ne: false } });
       return {
         select(fields) {
-          assert.equal(fields, "_id");
+          expect(fields).toBe("_id");
           return this;
         },
         lean: async () => admins,
@@ -599,8 +595,8 @@ test("new account signups create a notification for each active administrator", 
     email: "new-user@example.test",
   });
 
-  assert.equal(count, 2);
-  assert.deepEqual(createdNotifications, [
+  expect(count).toBe(2);
+  expect(createdNotifications).toEqual([
     { user: userId, message: "New User (new-user@example.test) created an account." },
     { user: otherUserId, message: "New User (new-user@example.test) created an account." },
   ]);
@@ -737,19 +733,19 @@ test("notification sockets authenticate users and deliver only to their private 
       const connectionError = once(socket, "connect_error");
       socket.connect();
       const [error] = await connectionError;
-      assert.match(error.message, /log in|unavailable/);
+      expect(error.message).toMatch(/log in|unavailable/);
     }
 
     const teamSockets = await io.in(teamRoom(teamId)).fetchSockets();
-    assert.equal(teamSockets.length, 4);
-    assert.equal((await io.in(teamRoom(teamId)).fetchSockets())
-      .some((socket) => socket.data.userId === nonMemberId), false);
+    expect(teamSockets).toHaveLength(4);
+    expect((await io.in(teamRoom(teamId)).fetchSockets())
+      .some((socket) => socket.data.userId === nonMemberId)).toBe(false);
     await updateTeamSocketRooms(io, outsiderId, teamId, "remove");
     const afterRemoval = await io.in(teamRoom(teamId)).fetchSockets();
-    assert.equal(afterRemoval.length, 3);
+    expect(afterRemoval).toHaveLength(3);
     await updateTeamSocketRooms(io, outsiderId, teamId, "add");
     const afterAddition = await io.in(teamRoom(teamId)).fetchSockets();
-    assert.equal(afterAddition.length, 4);
+    expect(afterAddition).toHaveLength(4);
 
     let otherReceivedNotification = false;
     other.on("notification:new", () => { otherReceivedNotification = true; });
@@ -765,10 +761,10 @@ test("notification sockets authenticate users and deliver only to their private 
     });
 
     const [received] = await ownerNotification;
-    assert.equal(received.id, notificationId);
-    assert.equal(received.message, "A new account registered.");
+    expect(received.id).toBe(notificationId);
+    expect(received.message).toBe("A new account registered.");
     await new Promise((resolve) => setTimeout(resolve, 30));
-    assert.equal(otherReceivedNotification, false);
+    expect(otherReceivedNotification).toBe(false);
 
     let outsiderReceivedTask = false;
     outsider.on("task:created", () => { outsiderReceivedTask = true; });
@@ -782,12 +778,12 @@ test("notification sockets authenticate users and deliver only to their private 
     }, { Team, User });
     await Promise.all([ownerTask, assigneeTask]);
     await new Promise((resolve) => setTimeout(resolve, 30));
-    assert.equal(outsiderReceivedTask, false);
+    expect(outsiderReceivedTask).toBe(false);
 
     const ownerSessionDisconnected = once(owner, "disconnect");
     io.in("session:" + userId + ":session-a").disconnectSockets(true);
     await ownerSessionDisconnected;
-    assert.equal(ownerOtherSession.connected, true);
+    expect(ownerOtherSession.connected).toBe(true);
 
     const reconnect = once(owner, "connect");
     owner.connect();

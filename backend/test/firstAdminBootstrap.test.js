@@ -1,6 +1,5 @@
-import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
-import test from "node:test";
+import { expect, test } from "@jest/globals";
 import { createFirstAdmin } from "../services/firstAdminBootstrap.js";
 
 const userId = "65a000000000000000000001";
@@ -42,16 +41,16 @@ test("first-admin bootstrap hashes the password and creates its initial team", a
     bcryptCost: 4,
   });
 
-  assert.equal(user.role, "admin");
-  assert.notEqual(user.passwordHash, password);
-  assert.equal(await bcrypt.compare(password, user.passwordHash), true);
-  assert.deepEqual(models.teams, [{
+  expect(user.role).toBe("admin");
+  expect(user.passwordHash).not.toBe(password);
+  expect(await bcrypt.compare(password, user.passwordHash)).toBe(true);
+  expect(models.teams).toEqual([{
     name: "Initial Admin's team",
     owner: userId,
     members: [userId],
   }]);
 
-  await assert.rejects(
+  await expect(
     createFirstAdmin({
       User: models.User,
       Team: models.Team,
@@ -60,24 +59,23 @@ test("first-admin bootstrap hashes the password and creates its initial team", a
       password,
       bcryptCost: 4,
     }),
-    { code: "FIRST_ADMIN_EXISTS" },
-  );
-  assert.equal(models.users.length, 1);
-  assert.equal(models.teams.length, 1);
+  ).rejects.toMatchObject({ code: "FIRST_ADMIN_EXISTS" });
+  expect(models.users).toHaveLength(1);
+  expect(models.teams).toHaveLength(1);
 });
 
 test("first-admin bootstrap removes the account if initial-team creation fails", async () => {
   const models = createModels({ failTeamCreation: true });
 
-  await assert.rejects(createFirstAdmin({
+  await expect(createFirstAdmin({
     User: models.User,
     Team: models.Team,
     fullName: "Initial Admin",
     email: "initial-admin@example.test",
     password: "Strong-First-Admin-Password7!",
     bcryptCost: 4,
-  }), /team creation failed/);
+  })).rejects.toThrow(/team creation failed/);
 
-  assert.equal(models.users.length, 0);
-  assert.equal(models.teams.length, 0);
+  expect(models.users).toHaveLength(0);
+  expect(models.teams).toHaveLength(0);
 });

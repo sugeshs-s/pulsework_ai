@@ -1,9 +1,8 @@
-import assert from "node:assert/strict";
 import { once } from "node:events";
 import express from "express";
 import { createServer } from "node:http";
 import { Writable } from "node:stream";
-import test from "node:test";
+import { expect, test } from "@jest/globals";
 import { createHttpLogger, createLogger } from "../services/logger.js";
 
 test("structured logs redact credentials, personal data, and uploaded content", async () => {
@@ -62,12 +61,12 @@ test("structured logs redact credentials, personal data, and uploaded content", 
   await new Promise((resolve) => setImmediate(resolve));
   const output = chunks.join("");
   for (const secret of secrets) {
-    assert.equal(output.includes(secret), false, `log leaked ${secret}`);
+    expect(output.includes(secret)).toBe(false);
   }
   const record = JSON.parse(output);
-  assert.equal(record.password, "[Redacted]");
-  assert.equal(record.email, "[Redacted]");
-  assert.equal(record.req.body, "[Redacted]");
+  expect(record.password).toBe("[Redacted]");
+  expect(record.email).toBe("[Redacted]");
+  expect(record.req.body).toBe("[Redacted]");
 });
 
 test("HTTP logs contain request ID, route, status, duration, and user ID", async () => {
@@ -100,14 +99,14 @@ test("HTTP logs contain request ID, route, status, duration, and user ID", async
     await new Promise((resolve) => setImmediate(resolve));
     const record = JSON.parse(chunks.join(""));
 
-    assert.match(requestId, /^[0-9a-f-]{36}$/i);
-    assert.equal(record.requestId, requestId);
-    assert.equal(record.event, "http.request");
-    assert.equal(record.method, "GET");
-    assert.equal(record.route, "/tasks/:taskId");
-    assert.equal(record.statusCode, 201);
-    assert.equal(typeof record.durationMs, "number");
-    assert.equal(record.userId, "user-123");
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(record.requestId).toBe(requestId);
+    expect(record.event).toBe("http.request");
+    expect(record.method).toBe("GET");
+    expect(record.route).toBe("/tasks/:taskId");
+    expect(record.statusCode).toBe(201);
+    expect(typeof record.durationMs).toBe("number");
+    expect(record.userId).toBe("user-123");
   } finally {
     server.close();
     await once(server, "close");
