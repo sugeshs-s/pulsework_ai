@@ -1,14 +1,8 @@
 {
-<<<<<<< HEAD
-  "dependencies": {
-    "@tailwindcss/vite": "^4.3.5",
-    "tailwindcss": "^4.3.5"
-=======
   "name": "pulseworks-ai",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.js"
->>>>>>> f419748 (sugi 1)
   }
 }
