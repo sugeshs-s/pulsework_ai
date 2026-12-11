@@ -1,0 +1,94 @@
+name: PulseWorks CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Block 1: Backend Jest test suite & syntax verification
+  backend-ci:
+    name: Block 1 - Backend Tests (Jest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Check backend server syntax
+        run: node --check server.js
+
+      - name: Run backend Jest tests
+        run: npm test
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-test-jwt-secret-that-is-at-least-32-chars
+
+  # Block 2: Frontend TypeScript check & Vite production build (chained after Block 1)
+  frontend-ci:
+    name: Block 2 - Frontend Build (TypeScript + Vite)
+    needs: backend-ci
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend bundle
+        run: npm run build
+
+      - name: Upload frontend dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 7
+
+  # Block 3: CD readiness gate after all CI blocks pass on main
+  cd-ready:
+    name: Block 3 - CD Gate (Render & Vercel Auto-Deploy)
+    needs: [backend-ci, frontend-ci]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Record deployment readiness
+        run: |
+          cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          ### PulseWorks CI/CD Pipeline Passed
+          - **Block 1 (`backend-ci`)**: Jest tests passed
+          - **Block 2 (`frontend-ci`)**: TypeScript & Vite build passed
+          - **Block 3 (`cd-ready`)**: Verified on `main` for Render (backend) and Vercel (frontend) auto-deployments
+          EOF
