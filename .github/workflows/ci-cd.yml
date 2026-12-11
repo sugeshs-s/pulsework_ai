@@ -81,6 +81,8 @@ jobs:
     name: Block 3 - Snyk Security Scan
     needs: [backend-ci, frontend-ci]
     runs-on: ubuntu-latest
+    env:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
 
     steps:
       - name: Checkout repository
@@ -92,23 +94,19 @@ jobs:
           node-version: "22"
 
       - name: Warn if SNYK_TOKEN is missing
-        if: ${{ secrets.SNYK_TOKEN == '' }}
+        if: env.SNYK_TOKEN == ''
         run: |
           echo "::warning::SNYK_TOKEN secret is not configured in GitHub Repository Secrets. Add SNYK_TOKEN to enable Snyk scans."
 
       - name: Run Snyk scan on backend
-        if: ${{ secrets.SNYK_TOKEN != '' }}
+        if: env.SNYK_TOKEN != ''
         uses: snyk/actions/node@master
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         with:
           args: --file=backend/package-lock.json --severity-threshold=high
 
       - name: Run Snyk scan on frontend
-        if: ${{ secrets.SNYK_TOKEN != '' }}
+        if: env.SNYK_TOKEN != ''
         uses: snyk/actions/node@master
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         with:
           args: --file=frontend/package-lock.json --severity-threshold=high
 
