@@ -26,11 +26,15 @@ import { createAuthRouter } from "./routes/authRouter.js";
 import { createEmployeeRouter } from "./routes/employeeRouter.js";
 import { createTeamRouter } from "./routes/teamRouter.js";
 import { createUploadRouter } from "./routes/uploadRouter.js";
+import { createFilesRouter } from "./routes/filesRouter.js";
+import { createDocumentQaRouter } from "./routes/documentQaRouter.js";
 import { createNotificationRouter } from "./routes/notificationRouter.js";
 import { createAiRouter } from "./routes/aiRouter.js";
+import { isPineconeConfigured } from "./config/pineconeConfig.js";
 import Team from "./model/Team.js";
 import Employee from "./model/Employee.js";
 import Upload from "./model/Upload.js";
+import File from "./model/File.js";
 import Notification from "./model/Notification.js";
 import {
   registrationSchema,
@@ -291,7 +295,7 @@ app.use((req, res, next) => {
   if (req.path === "/api/auth/logout") return next();
   const contentType = req.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (
-    ["/api/auth/register", "/api/tasks", "/api/uploads", "/api/ai/project-plan"].includes(req.path) &&
+    ["/api/auth/register", "/api/tasks", "/api/uploads", "/api/files/upload", "/api/ai/project-plan"].includes(req.path) &&
     contentType === "multipart/form-data"
   ) return next();
   if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
@@ -365,6 +369,7 @@ app.get("/api/health/dependencies", (req, res) => {
       process.env.CLOUDINARY_API_SECRET,
     ].every(Boolean) ? "configured" : "not configured",
     gemini: geminiApiKey && geminiModel ? "configured" : "not configured",
+    pinecone: isPineconeConfigured() ? "configured" : "not configured",
   };
   const ready = dependencies.database === "connected";
   return res.status(ready ? 200 : 503).json({ dependencies });
@@ -509,6 +514,8 @@ app.put("/api/auth/profile-photo", authenticate, profilePhotoUpload.single("prof
 
 app.use("/api/teams", createTeamRouter({ User, Team, authenticate }));
 app.use("/api/uploads", createUploadRouter({ Upload, authenticate }));
+app.use("/api/files", createFilesRouter({ File, Team, authenticate, rateLimiter: aiDraftRateLimiter }));
+app.use("/api/document-qa", createDocumentQaRouter({ File, Team, authenticate, rateLimiter: aiDraftRateLimiter }));
 app.use("/api/notifications", createNotificationRouter({ Notification, User, authenticate }));
 app.use("/api/ai", createAiRouter({
   authenticate,
@@ -1128,8 +1135,13 @@ app.use((error, req, res, next) => {
     if (error.code === "LIMIT_FILE_SIZE") {
       const message = req.path === "/api/tasks"
         ? "Each task image must be 5 MB or smaller."
-        : "Uploaded files must be 5 MB or smaller.";
+        : req.path === "/api/files/upload"
+          ? "Uploaded PDF documents must be 10 MB or smaller."
+          : "Uploaded files must be 5 MB or smaller.";
       return res.status(413).json({ message });
+    }
+    if (req.path === "/api/files/upload") {
+      return res.status(400).json({ message: "Upload one PDF document up to 10 MB." });
     }
     if (req.path === "/api/ai/project-plan") {
       return res.status(400).json({ message: "Upload one text-based PDF syllabus up to 5 MB." });

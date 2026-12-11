@@ -1,0 +1,87 @@
+{
+  "info": {
+    "name": "PulseWorks-AI Document Q&A (RAG + Pinecone)",
+    "description": "Task 20 API tests covering PDF upload, Pinecone vector indexing, tenant-isolated Document Q&A, and cleanup.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001" },
+    { "key": "tokenA", "value": "" },
+    { "key": "tokenB", "value": "" },
+    { "key": "documentId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Login User A (Tenant A)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"usera@example.com\",\n  \"password\": \"StrongPassword123!\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "2. Upload PDF Document (Tenant A)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "file", "type": "file", "src": "" }
+          ]
+        },
+        "url": "{{baseUrl}}/api/files/upload"
+      }
+    },
+    {
+      "name": "3. List Uploaded Documents (Tenant A)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+        "url": "{{baseUrl}}/api/files"
+      }
+    },
+    {
+      "name": "4. Ask Question on Uploaded PDF (Tenant A)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{tokenA}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"Summarize the main deliverables and deadlines in this document.\",\n  \"documentId\": \"{{documentId}}\"\n}"
+        },
+        "url": "{{baseUrl}}/api/document-qa/ask"
+      }
+    },
+    {
+      "name": "5. Verify Cross-Tenant Isolation (User B -> Tenant A Doc returns 403)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{tokenB}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"What is inside Tenant A's file?\",\n  \"documentId\": \"{{documentId}}\"\n}"
+        },
+        "url": "{{baseUrl}}/api/document-qa/ask"
+      }
+    },
+    {
+      "name": "6. Delete Document and Pinecone Vectors (Tenant A)",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+        "url": "{{baseUrl}}/api/files/{{documentId}}"
+      }
+    }
+  ]
+}
